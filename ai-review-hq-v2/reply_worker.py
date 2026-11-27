@@ -19,14 +19,21 @@ def stores():
 
 def drain_auto(con):
     """autoキューに溜まったGoogle返信を実際に投稿する（従来はキューに入れるだけで投稿処理が無かった）。
-    口コミが既に存在しない（404）ものは skipped で整理し、他のエラーは次サイクルに持ち越す。"""
+    口コミが既に存在しない（404）ものは skipped で整理し、他のエラーは次サイクルに持ち越す。
+    店舗ごとにGoogleアカウントが異なるため、location→account の対応表を引いて投稿する
+    （以前はデフォルトアカウント固定だったため、別アカウント配下の店舗だけ404になっていた）。"""
+    amap = {loc: acct for _name, loc, acct in stores()}
     rows = con.execute("""SELECT review_id, location, reply FROM reviews
                           WHERE platform='google' AND reply_status='auto' AND reply!='' LIMIT 25""").fetchall()
     done = 0
     for r in rows:
         rid = r["review_id"]
         try:
-            post_reply(r["location"], rid, r["reply"])
+            acct = amap.get(r["location"])
+            if acct:
+                post_reply(r["location"], rid, r["reply"], acct)
+            else:
+                post_reply(r["location"], rid, r["reply"])
             mark_posted(con, rid, r["reply"]); done += 1
         except Exception as e:
             if "404" in str(e):
