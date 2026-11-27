@@ -216,6 +216,19 @@ def google_unreplied():
             out[s["name"]] = {"error": str(e)[:200]}
     return _j.dumps(out, ensure_ascii=False), 200, {"Content-Type": "application/json"}
 
+@reviews_bp.route("/removed_list")
+def removed_list():
+    """削除実績の明細（管理画面ログイン時のみ）。店舗・投稿者・星・本文冒頭・送信日・削除確認日"""
+    import json as _j
+    con = db(); out = []
+    for r in con.execute("""SELECT store, reviewer, rating, IFNULL(comment,'') c,
+                                   IFNULL(reported_at,'') ra, IFNULL(removed_at,'') rm
+                            FROM reviews WHERE platform='hotpepper' AND report_status='removed'
+                            ORDER BY store, rm"""):
+        out.append({"store": r["store"], "reviewer": r["reviewer"], "rating": r["rating"],
+                    "comment": r["c"][:80], "reported_at": r["ra"][:10], "removed_at": r["rm"][:10]})
+    return _j.dumps(out, ensure_ascii=False), 200, {"Content-Type": "application/json"}
+
 @reviews_bp.route("/stats")
 def stats():
     """件数だけの診断用（本文は含まない）"""
