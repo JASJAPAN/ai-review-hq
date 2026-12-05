@@ -89,6 +89,10 @@ def mark_photos(con):
 def main():
     con = db()
     drain_auto(con)
+    try:
+        import gbp_posts; gbp_posts.run_daily(con)   # 月2回のGoogle「最新情報」自動投稿（店舗ごとに分散）
+    except Exception as e:
+        print("gbp投稿の処理でエラー:", repr(e))
     backfill_dates(con)
     mark_photos(con)
     for store, loc, acct in stores():
