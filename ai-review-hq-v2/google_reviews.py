@@ -89,6 +89,12 @@ def db():
     os.makedirs(DATA_DIR, exist_ok=True)
     con = sqlite3.connect(DB_PATH, timeout=30)
     con.row_factory = sqlite3.Row
+    # WALモード: 書き込み中でも他の接続が読めるようにして「database is locked」を防ぐ
+    try:
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("PRAGMA busy_timeout=30000")
+    except Exception:
+        pass
     con.execute("""CREATE TABLE IF NOT EXISTS reviews(
         review_id TEXT PRIMARY KEY,      -- google: reviewId / hotpepper: 'hp:'+口コミURL or ID
         platform TEXT,                   -- google / hotpepper

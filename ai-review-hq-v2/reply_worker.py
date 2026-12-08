@@ -59,6 +59,7 @@ def backfill_dates(con):
                 if ct:
                     n += con.execute("UPDATE reviews SET created_at=? WHERE review_id=? AND created_at<>?",
                                      (ct, rv["reviewId"], ct)).rowcount
+            con.commit()   # 店ごとに確定し、次の店の取得（ネットワーク待ち）中に書き込みロックを持たない
         except Exception as e:
             print("日付の補正に失敗:", store, repr(e))
     con.commit()
@@ -83,6 +84,7 @@ def mark_photos(con):
             k = sum(1 for name, mt in ms if name and name == (r["reviewer"] or "") and (rt is None or mt is None or abs((mt - rt).days) <= 3))
             if k != (r["photos"] or 0):
                 con.execute("UPDATE reviews SET photos=? WHERE review_id=?", (k, r["review_id"])); n += 1
+        con.commit()   # 店ごとに確定（次の店の写真取得中にロックを持たない）
     con.commit()
     if n: print(f"写真付き口コミを更新: {n}件")
 
