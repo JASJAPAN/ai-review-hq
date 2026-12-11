@@ -574,6 +574,26 @@ def tasks_flush_pending():
     con.commit()
     return jsonify({"flushed": cur.rowcount})
 
+@reviews_bp.route("/tasks/scrub_agent", methods=["POST"])
+def tasks_scrub_agent():
+    """既存の違反報告文から「口コミ運用責任者（代理）」等の名乗り・署名の文を一括除去する（一度きりのメンテ用）"""
+    if not _auth(): return "forbidden", 403
+    import re
+    con = db()
+    rows = con.execute("""SELECT review_id, report_reason FROM reviews
+                          WHERE platform='hotpepper' AND report_reason LIKE '%口コミ運用責任者%'""").fetchall()
+    n = 0
+    for r in rows:
+        t = r["report_reason"]
+        # 「〜口コミ運用責任者〜」を含む文（句点まで）や署名行をまるごと削除
+        t2 = re.sub(r"[^。\n]*口コミ運用責任者[^。\n]*。", "", t)
+        t2 = re.sub(r"^[^。\n]*口コミ運用責任者[^。\n]*$", "", t2, flags=re.M)
+        t2 = re.sub(r"\n{3,}", "\n\n", t2).strip()
+        if t2 != t:
+            con.execute("UPDATE reviews SET report_reason=? WHERE review_id=?", (t2, r["review_id"])); n += 1
+    con.commit()
+    return jsonify({"scrubbed": n})
+
 @reviews_bp.route("/tasks/requeue", methods=["POST"])
 def tasks_requeue():
     """自己修復: ワーカーが「いま未返信一覧に見えている」口コミIDを送ってくる。
