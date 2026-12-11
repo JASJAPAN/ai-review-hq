@@ -310,6 +310,7 @@ def run():
         rejudge_rejected(budget_sec=90, limit=6)
         rejudge_exhausted(budget_sec=120, limit=8)
         rejudge_factcheck(budget_sec=120, limit=8)
+        rewrite_longform(budget_sec=90, limit=10)
         try: rearm_final_push()
         except Exception as e: print("rearm_final_push error:", repr(e))
     threading.Thread(target=_report_bg, daemon=True).start()
@@ -359,6 +360,32 @@ def judge_pending(budget_sec=20, limit=50):
                 con.execute("UPDATE reviews SET reply=?, reply_status=? WHERE review_id=?",
                             (f"(判定失敗: {str(e)[:100]})", "pending" if again else "new", r["review_id"])); con.commit()
                 if not again: time.sleep(2)
+        return n
+    finally:
+        _judge_lock.release()
+
+def rewrite_longform(budget_sec=90, limit=10):
+    """送信待ち（approved）の長文報告文を、条項そのままでシンプルな短文（〜250字）に順次書き直す。
+    15分サイクルごとに少しずつ進め、全件が短文化されたら自然に何もしなくなる。"""
+    if not _judge_lock.acquire(blocking=False): return 0
+    try:
+        from review_judge import rewrite_concise
+        con = db(); t0 = time.time(); n = 0
+        rows = con.execute("""SELECT review_id, store, reviewer, rating, comment, policy_clause, report_reason
+                              FROM reviews WHERE platform='hotpepper' AND report=1 AND report_status='approved'
+                              AND LENGTH(report_reason) > 300 ORDER BY LENGTH(report_reason) DESC LIMIT ?""",
+                           (limit,)).fetchall()
+        for r in rows:
+            if time.time() - t0 > budget_sec: break
+            try:
+                t = rewrite_concise(r["store"], r["rating"], r["comment"] or "", r["reviewer"] or "",
+                                    r["policy_clause"] or "", r["report_reason"] or "")
+                if t:
+                    con.execute("UPDATE reviews SET report_reason=? WHERE review_id=?", (t, r["review_id"]))
+                    con.commit(); n += 1
+            except Exception as e:
+                print("rewrite_longform error:", r["review_id"], repr(e)); time.sleep(2)
+        if n: print(f"rewrite_longform: {n}件を短文化")
         return n
     finally:
         _judge_lock.release()
