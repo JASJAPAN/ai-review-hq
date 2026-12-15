@@ -306,6 +306,8 @@ def run():
     # ★2以下の既存口コミの報告判定やり直し → 審査落ち報告の別角度再構成（最大5回）を直列で実行
     # （同じ_judge_lockを使うため並列に起動すると後者が毎回ロック取得に失敗して空振りする）
     def _report_bg():
+        try: survey_variety_report()
+        except Exception as e: print("survey_variety error:", repr(e))
         rejudge_reports(budget_sec=240, limit=40)
         rejudge_rejected(budget_sec=90, limit=6)
         rejudge_exhausted(budget_sec=120, limit=8)
@@ -363,6 +365,38 @@ def judge_pending(budget_sec=20, limit=50):
         return n
     finally:
         _judge_lock.release()
+
+_survey_checked = False
+
+def survey_variety_report():
+    """口コミ下書き生成の多様性を店舗ごとに点検し、結果をログに出す（プロセス起動後の最初のサイクルで1回だけ）。
+    冒頭12字が他の下書きと重複している件数と、多い書き出しを店別に出す。"""
+    global _survey_checked
+    if _survey_checked:
+        return
+    _survey_checked = True
+    import sqlite3 as _sq, collections
+    from pathlib import Path
+    root = Path(__file__).resolve().parent
+    p = os.environ.get("DATABASE_PATH") or str(root / "instance" / "reviews.db")
+    if not os.path.isabs(p):
+        p = str(root / p)
+    if not os.path.exists(p):
+        print("survey_variety: アンケートDBが見つかりません:", p); return
+    con2 = _sq.connect(p); con2.row_factory = _sq.Row
+    try:
+        for s in con2.execute("SELECT id, name FROM stores WHERE active=1").fetchall():
+            rows = con2.execute("""SELECT review FROM responses WHERE store_id=? AND review!=''
+                                   ORDER BY id DESC LIMIT 60""", (s["id"],)).fetchall()
+            if not rows:
+                print(f"survey_variety: {s['name']} 生成0件"); continue
+            heads = [(r["review"] or "")[:12] for r in rows]
+            c = collections.Counter(heads)
+            dup = sum(v for v in c.values() if v > 1)
+            top = "、".join(f"「{h}…」×{v}" for h, v in c.most_common(3) if v > 1) or "重複なし"
+            print(f"survey_variety: {s['name']} 直近{len(rows)}件 / 冒頭12字が重複 {dup}件 / 多い書き出し: {top}")
+    finally:
+        con2.close()
 
 def rewrite_longform(budget_sec=90, limit=10):
     """送信待ち（approved）の長文報告文を、条項そのままでシンプルな短文（〜250字）に順次書き直す。
