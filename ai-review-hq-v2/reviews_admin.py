@@ -655,6 +655,27 @@ def tasks_scrub_agent():
     con.commit()
     return jsonify({"scrubbed": n})
 
+@reviews_bp.route("/tasks/rearm_store", methods=["POST"])
+def tasks_rearm_store():
+    """指定店舗の報告済み（reported）を新しい口コミ順にN件、送信キュー（approved）へ再装填する（臨時の一括送信用）。
+    body: {"store": "南薩農場", "limit": 30}"""
+    if not _auth(): return "forbidden", 403
+    body = request.get_json(force=True) or {}
+    store = str(body.get("store", "")).strip()
+    limit = max(1, min(int(body.get("limit", 30)), 100))
+    if not store: return jsonify({"rearmed": 0})
+    con = db(); _ensure_report_ts(con)
+    cur = con.execute(
+        """UPDATE reviews SET report_status='approved',
+                              report_attempts=IFNULL(report_attempts,1)+1
+           WHERE review_id IN (
+             SELECT review_id FROM reviews
+             WHERE platform='hotpepper' AND store=? AND report=1 AND report_status='reported'
+               AND IFNULL(report_reason,'')!=''
+             ORDER BY created_at DESC LIMIT ?)""", (store, limit))
+    con.commit()
+    return jsonify({"rearmed": cur.rowcount})
+
 @reviews_bp.route("/tasks/requeue", methods=["POST"])
 def tasks_requeue():
     """自己修復: ワーカーが「いま未返信一覧に見えている」口コミIDを送ってくる。

@@ -354,6 +354,14 @@ def main():
         return
     accts = accounts()
     if not accts: print("no accounts configured"); return
+    rearm = os.environ.get("HP_REARM_STORE", "")  # "店名|件数" 指定店の報告済みを新しい順に再装填（臨時の一括送信用）
+    if rearm.strip():
+        store, _, n = rearm.partition("|")
+        try:
+            r = api("/tasks/rearm_store", "POST", {"store": store.strip(), "limit": int(n or 30)})
+            print(f"rearm_store {store.strip()}: {r}")
+        except Exception as e:
+            print(f"rearm_store失敗: {repr(e)[:200]}")
     try:
         fl = api("/tasks/flush_pending", "POST", {}).get("flushed", 0)
         if fl: print(f"承認待ちの返信{fl}件を自動投稿キューへ移動")
