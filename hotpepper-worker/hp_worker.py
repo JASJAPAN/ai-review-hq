@@ -20,6 +20,10 @@ def accounts():
     for i in range(1, 31):  # 最大30店舗まで
         n, u, p = os.environ.get(f"HP_{i}_NAME"), os.environ.get(f"HP_{i}_ID"), os.environ.get(f"HP_{i}_PW")
         if n and u and p and u not in [a["id"] for a in out]: out.append({"name": n, "id": u, "pw": p})
+    # HP_ONLY_STORES（カンマ区切りの店舗名）が設定されていれば、その店だけに絞る（臨時の単店実行用）
+    only = [s.strip() for s in os.environ.get("HP_ONLY_STORES", "").split(",") if s.strip()]
+    if only:
+        out = [a for a in out if a["name"] in only]
     print("対象店舗:", [a["name"] for a in out])
     return out
 

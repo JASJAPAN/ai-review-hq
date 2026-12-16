@@ -620,7 +620,7 @@ def tasks():
     rows = lambda s: [dict(r) for r in con.execute(s).fetchall()]
     return jsonify({
         "hotpepper_replies": rows("SELECT review_id,store,reviewer,rating,comment,review_url,reply FROM reviews WHERE platform='hotpepper' AND reply_status='todo'"),
-        "reports": rows("SELECT review_id,platform,store,reviewer,rating,comment,review_url,policy_clause,report_reason FROM reviews WHERE report=1 AND report_status='approved'"),
+        "reports": rows("SELECT review_id,platform,store,reviewer,rating,comment,review_url,policy_clause,report_reason FROM reviews WHERE report=1 AND report_status='approved' ORDER BY created_at DESC"),
         "reports_pending_count": rows("SELECT COUNT(*) n FROM reviews WHERE report=1 AND report_status='todo'")[0]["n"],
         "reported": rows("SELECT review_id,store,reviewer,comment FROM reviews WHERE platform='hotpepper' AND report=1 AND report_status='reported'"),
     })
