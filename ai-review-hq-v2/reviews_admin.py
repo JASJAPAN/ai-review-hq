@@ -367,6 +367,7 @@ def judge_pending(budget_sec=20, limit=50):
         _judge_lock.release()
 
 _survey_checked = False
+_rw_tried = set()  # このプロセスで短文化を試した review_id（同じ行を毎サイクル書き直し続けるのを防ぐ）
 
 def survey_variety_report():
     """口コミ下書き生成の多様性を店舗ごとに点検し、結果をログに出す（プロセス起動後の最初のサイクルで1回だけ）。
@@ -407,10 +408,12 @@ def rewrite_longform(budget_sec=90, limit=10):
         con = db(); t0 = time.time(); n = 0
         rows = con.execute("""SELECT review_id, store, reviewer, rating, comment, policy_clause, report_reason
                               FROM reviews WHERE platform='hotpepper' AND report=1 AND report_status='approved'
-                              AND LENGTH(report_reason) > 300 ORDER BY LENGTH(report_reason) DESC LIMIT ?""",
+                              AND LENGTH(report_reason) > 500 ORDER BY LENGTH(report_reason) DESC LIMIT ?""",
                            (limit,)).fetchall()
         for r in rows:
             if time.time() - t0 > budget_sec: break
+            if r["review_id"] in _rw_tried: continue  # 同じ行を毎サイクル書き直さない
+            _rw_tried.add(r["review_id"])
             try:
                 t = rewrite_concise(r["store"], r["rating"], r["comment"] or "", r["reviewer"] or "",
                                     r["policy_clause"] or "", r["report_reason"] or "")
